@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Запись</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700&family=Unbounded:wght@700&display=swap">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#15122b;color:#f6f3ff;font:500 16px Manrope,system-ui,sans-serif}
+#app{min-height:100vh;padding:24px 20px;display:flex;flex-direction:column;gap:18px;max-width:480px;margin:auto}
+h1{margin:0;font:700 36px/1.15 Unbounded,system-ui,sans-serif}
+button,input{border:0;font:inherit;color:#f6f3ff;background:#2a2550}
+.p{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}.p i{height:6px;border-radius:3px;background:#3b356b}.p i.on,.lime{background:#d4ff3f!important;color:#15122b!important}
+.grid{display:grid;gap:12px}
+.services button{min-height:96px;border-radius:28px 28px 28px 4px;text-align:left;padding:0 24px;font:700 19px Unbounded,system-ui,sans-serif}
+.masters{grid-template-columns:1fr 1fr}.masters button{min-height:180px;border-radius:90px;font-size:18px;font-weight:700}
+.masters b{display:flex;width:80px;height:80px;margin:0 auto 12px;border-radius:50%;background:#15122b;color:#f6f3ff;align-items:center;justify-content:center;font:700 32px Unbounded,system-ui,sans-serif}
+.dates{grid-template-columns:repeat(3,1fr)}.times{grid-template-columns:1fr 1fr}
+.dates button,.times button{min-height:80px;border-radius:40px;font:700 18px Unbounded,system-ui,sans-serif}
+input{width:100%;padding:18px 22px;border-radius:30px}
+.main{min-height:60px;border-radius:30px;font-weight:700}
+.ticket{margin-top:auto;border:2px dashed #6a62a8;border-radius:20px;padding:16px 20px;font-weight:700}
+.ticket small{display:block;color:#b9b2e6;font-size:12px;letter-spacing:2px;margin-bottom:6px}
+.back{background:none;color:#b9b2e6;min-height:44px}
+</style></head>
+<body><div id="app"></div>
+<script>
+const tg = window.Telegram && window.Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+const raw = new URLSearchParams(location.search).get('d');
+// без данных от бота (открыто в браузере) показываем пример
+const DATA = raw ? JSON.parse(raw) : {
+  s: ['Стрижка', 'Маникюр', 'Консультация'],
+  m: [[1, 'Алексей', {'2026-12-15': ['10:00', '14:00', '16:00']}],
+      [2, 'Мария', {'2026-12-16': ['11:00', '15:00']}]]
+};
+const pick = {};
+let step = 0;
+const app = document.getElementById('app');
+const day = iso => new Date(iso + 'T12:00').toLocaleDateString('ru-RU', {weekday: 'short', day: 'numeric', month: 'short'});
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text) e.textContent = text;
+  return e;
+}
+function options(cls, items) {
+  const box = el('div', 'grid ' + cls);
+  items.forEach(([label, key, value, initial], i) => {
+    const b = el('button', i === 0 && step < 2 ? 'lime' : '', label);
+    if (initial) b.prepend(el('b', '', initial));
+    b.onclick = () => { pick[key] = value; step++; render(); };
+    box.append(b);
+  });
+  app.append(box);
+}
+function render() {
+  app.textContent = '';
+  const bar = el('div', 'p');
+  for (let i = 0; i < 5; i++) bar.append(el('i', i <= step ? 'on' : ''));
+  app.append(bar, el('h1', '', ['Что делаем?', 'Кто мастер?', 'Какой день?', 'Во сколько?', 'Как вас зовут?'][step]));
+  const master = DATA.m.find(m => m[0] === pick.master);
+  if (step === 0) options('services', DATA.s.map(s => [s, 'service', s]));
+  if (step === 1) options('masters', DATA.m.filter(m => Object.keys(m[2]).length).map(m => [m[1], 'master', m[0], m[1][0]]));
+  if (step === 2) options('dates', Object.keys(master[2]).sort().map(d => [day(d), 'date', d]));
+  if (step === 3) options('times', master[2][pick.date].map(t => [t, 'time', t]));
+  if (step === 4) contacts();
+  const ticket = el('div', 'ticket');
+  const chosen = [pick.service, step > 1 && master[1], step > 2 && day(pick.date), step > 3 && pick.time];
+  ticket.append(el('small', '', 'ВАШ БИЛЕТ НА ВРЕМЯ'), el('div', '', step ? chosen.filter(Boolean).join(' · ') : 'выберите услугу'));
+  app.append(ticket);
+  if (step) {
+    const back = el('button', 'back', '← Назад');
+    back.onclick = () => { step--; render(); };
+    app.append(back);
+  }
+}
+function contacts() {
+  const name = el('input'), phone = el('input'), ok = el('button', 'main lime', 'Записаться');
+  name.placeholder = 'Ваше имя'; name.maxLength = 60; name.value = pick.name || '';
+  phone.placeholder = 'Телефон'; phone.type = 'tel'; phone.maxLength = 20; phone.value = pick.phone || '';
+  name.oninput = () => pick.name = name.value;
+  phone.oninput = () => pick.phone = phone.value;
+  ok.onclick = () => {
+    if (!name.value.trim() || phone.value.replace(/\D/g, '').length < 10) {
+      ok.textContent = 'Проверьте имя и телефон';
+      return;
+    }
+    if (tg && raw) tg.sendData(JSON.stringify(pick));
+    else ok.textContent = 'Это пример: откройте из бота';
+  };
+  app.append(name, phone, ok);
+}
+render();
+</script></body></html>
